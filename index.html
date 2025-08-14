@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ChatBot Local — Aprende desde JSON (IndexedDB)</title>
+  <style>
+    :root{ --bg:#0f1724; --card:#0b1220; --muted:#9aa4b2; --accent:#6ee7b7; --glass: rgba(255,255,255,0.03);} 
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;color:#e6eef6;background:linear-gradient(180deg,#081226,#061020);} 
+    .app{display:grid;grid-template-columns:320px 1fr;gap:20px;height:100vh;padding:28px}
+    .sidebar{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:16px;padding:18px;box-shadow:0 6px 30px rgba(2,6,23,0.6);} 
+    .brand{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+    .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#34d399);display:flex;align-items:center;justify-content:center;font-weight:700;color:#052226}
+    .chats{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+    .chat-item{padding:10px;border-radius:10px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;transition:all .18s}
+    .chat-item:hover{transform:translateY(-3px)}
+    .chat-item.active{background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));}
+    .chat-title{font-size:13px}
+    .chat-meta{font-size:11px;color:var(--muted)}
+    .controls{display:flex;gap:8px;margin-top:12px}
+    button{background:var(--glass);border:1px solid rgba(255,255,255,0.03);color:var(--accent);padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:600}
+    button.ghost{background:transparent;border:1px dashed rgba(255,255,255,0.04);color:var(--muted);font-weight:500}
+    input[type=file]{display:none}
+    .main{display:flex;flex-direction:column;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.01));border-radius:16px;padding:18px;box-shadow:0 6px 30px rgba(2,6,23,0.6);} 
+    .header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+    .messages{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:12px}
+    .bubble{max-width:72%;padding:12px 14px;border-radius:12px;line-height:1.4}
+    .user{margin-left:auto;background:linear-gradient(180deg,#0b1220,#09121b);border:1px solid rgba(255,255,255,0.03);}
+    .bot{background:linear-gradient(90deg,#042a31,#05323a);border:1px solid rgba(255,255,255,0.04);color:#dff7ef}
+    .time{display:block;font-size:11px;color:var(--muted);margin-top:6px}
+    .loading{display:inline-flex;gap:6px;align-items:center;padding:10px 14px;border-radius:12px;background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.02)}
+    .dots{display:flex;gap:6px}
+    .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);transform-origin:center;animation:updown .9s infinite ease-in-out}
+    .dot:nth-child(2){animation-delay:.12s}
+    .dot:nth-child(3){animation-delay:.24s}
+    @keyframes updown{0%{transform:translateY(0)}50%{transform:translateY(-6px)}100%{transform:translateY(0)}}
+    .cursor{display:inline-block;width:10px;height:18px;background:linear-gradient(90deg, rgba(255,255,255,0.8), rgba(255,255,255,0.3));margin-left:4px;animation:blink .9s steps(2) infinite}
+    @keyframes blink{50%{opacity:0}}
+    .compose{display:flex;gap:8px;padding-top:12px;align-items:center}
+    .compose textarea{flex:1;min-height:48px;max-height:140px;padding:12px;border-radius:10px;background:transparent;border:1px solid rgba(255,255,255,0.04);color:#e6eef6;resize:vertical}
+    .fade-in{animation:fadein .28s ease}
+    @keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+    .small{font-size:12px;color:var(--muted)}
+    @media (max-width:900px){.app{grid-template-columns:1fr;grid-auto-rows:auto;padding:12px}.sidebar{order:2}.main{order:1}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo">IA</div>
+        <div>
+          <h1>ChatBot Local</h1>
+          <p>Entrénalo con JSON. Ahora guarda grandes datos en IndexedDB.</p>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="newChatBtn">+ Nuevo chat</button>
+        <button id="teachBtn" class="ghost">Enseñar</button>
+        <input id="fileInput" type="file" accept="application/json" />
+      </div>
+
+      <div class="chats" id="chatsList" aria-live="polite"></div>
+
+      <div style="margin-top:14px;display:flex;gap:8px;justify-content:space-between;align-items:center">
+        <span class="small">Máx. 10 chats</span>
+        <button id="clearAll" class="ghost">Eliminar todo</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="header">
+        <div>
+          <h2 id="chatTitle">Sin chat seleccionado</h2>
+          <p id="chatSub">Selecciona o crea un chat para empezar.</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="exportChat" class="ghost">Exportar chat</button>
+          <button id="deleteChat" class="ghost">Borrar</button>
+        </div>
+      </div>
+
+      <div class="messages" id="messages"></div>
+
+      <div class="compose">
+        <textarea id="input" placeholder="Escribe tu mensaje..." rows="2"></textarea>
+        <button id="sendBtn">Enviar</button>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // -------------------------
+    // Helpers: localStorage minimal state + IndexedDB for heavy knowledge
+    // -------------------------
+    const STORAGE_KEY = 'chatbot_local_meta_v2'; // only stores chat list metadata (lightweight)
+    const IDB_NAME = 'chatbot_local_db_v1';
+    const IDB_STORE = 'knowledge_store';
+
+    function uid(){return Math.random().toString(36).slice(2,9)}
+
+    function loadMeta(){ try{ const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : {chats:[]}; } catch(e){return {chats:[]}; } }
+    function saveMeta(meta){ localStorage.setItem(STORAGE_KEY, JSON.stringify(meta)); }
+
+    // IndexedDB tiny wrapper
+    function idbOpen(){
+      return new Promise((resolve, reject)=>{
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = ()=>{ const db = req.result; if(!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE); };
+        req.onsuccess = ()=> resolve(req.result);
+        req.onerror = ()=> reject(req.error);
+      });
+    }
+    async function idbPut(key, value){
+      const db = await idbOpen();
+      return new Promise((resolve, reject)=>{
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        const store = tx.objectStore(IDB_STORE);
+        const r = store.put(value, key);
+        r.onsuccess = ()=>{ resolve(true); db.close(); };
+        r.onerror = ()=>{ reject(r.error); db.close(); };
+      });
+    }
+    async function idbGet(key){
+      const db = await idbOpen();
+      return new Promise((resolve, reject)=>{
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const store = tx.objectStore(IDB_STORE);
+        const r = store.get(key);
+        r.onsuccess = ()=>{ resolve(r.result); db.close(); };
+        r.onerror = ()=>{ reject(r.error); db.close(); };
+      });
+    }
+    async function idbDelete(key){ const db = await idbOpen(); return new Promise((resolve,reject)=>{ const tx=db.transaction(IDB_STORE,'readwrite'); const store=tx.objectStore(IDB_STORE); const r=store.delete(key); r.onsuccess=()=>{resolve(true);db.close()}; r.onerror=()=>{reject(r.error);db.close()}; }); }
+
+    // Normalización para matching
+    function normalizeText(s){ if(!s) return ''; const noDiacritics = s.normalize('NFD').replace(/\p{Diacritic}/gu,''); return noDiacritics.toLowerCase().replace(/[^a-z0-9\s]/g,'').trim().replace(/\s+/g,' '); }
+
+    // -------------------------
+    // State: meta stored in localStorage (lightweight). Knowledge stored in IndexedDB under chat.id
+    // Each chat meta: {id,title, messages:[...], kbCount: number}
+    // Knowledge in IndexedDB stored as the original parsed object plus a normalized index if possible
+    // -------------------------
+    let meta = loadMeta();
+    let currentChatId = null;
+
+    const $chatsList = document.getElementById('chatsList');
+    const $newChatBtn = document.getElementById('newChatBtn');
+    const $teachBtn = document.getElementById('teachBtn');
+    const $fileInput = document.getElementById('fileInput');
+    const $messages = document.getElementById('messages');
+    const $chatTitle = document.getElementById('chatTitle');
+    const $chatSub = document.getElementById('chatSub');
+    const $input = document.getElementById('input');
+    const $sendBtn = document.getElementById('sendBtn');
+    const $deleteChat = document.getElementById('deleteChat');
+    const $clearAll = document.getElementById('clearAll');
+    const $exportChat = document.getElementById('exportChat');
+
+    // Render sidebar
+    function renderChats(){
+      $chatsList.innerHTML = '';
+      meta.chats.forEach(chat=>{
+        const el = document.createElement('div'); el.className='chat-item'+(chat.id===currentChatId? ' active':'');
+        const left = document.createElement('div'); left.style.display='flex'; left.style.flexDirection='column';
+        const title = document.createElement('div'); title.className='chat-title'; title.textContent = chat.title || 'Chat ' + chat.id.slice(0,4);
+        const metaLine = document.createElement('div'); metaLine.className='chat-meta'; metaLine.textContent = (chat.kbCount||0)+' enseñanzas · '+(chat.messages?.length||0)+' mensajes';
+        left.appendChild(title); left.appendChild(metaLine);
+        el.appendChild(left);
+        const right = document.createElement('div');
+        const del = document.createElement('button'); del.className='ghost'; del.textContent='X'; del.style.fontSize='12px';
+        del.onclick = (ev)=>{ ev.stopPropagation(); if(confirm('Borrar este chat?')) deleteChat(chat.id); };
+        right.appendChild(del); el.appendChild(right);
+        el.onclick = ()=> selectChat(chat.id);
+        $chatsList.appendChild(el);
+      });
+    }
+
+    function selectChat(id){ currentChatId = id; const c = meta.chats.find(x=>x.id===id); if(!c) return; $chatTitle.textContent=c.title||'Chat'; $chatSub.textContent=(c.kbCount||0)+' respuestas enseñadas'; renderMessages(); renderChats(); }
+
+    function renderMessages(){ $messages.innerHTML=''; const chatMeta = meta.chats.find(x=>x.id===currentChatId); if(!chatMeta) return; chatMeta.messages = chatMeta.messages || []; chatMeta.messages.forEach(m=>{ const el = messageElement(m); $messages.appendChild(el); }); setTimeout(()=>{$messages.scrollTop=$messages.scrollHeight},50); }
+
+    function messageElement(m){ const wrap=document.createElement('div'); const bubble=document.createElement('div'); bubble.className='bubble '+(m.sender==='user'?'user':'bot'); bubble.innerHTML = m.html ?? escapeHtml(m.text); wrap.appendChild(bubble); const time=document.createElement('span'); time.className='time'; time.textContent=new Date(m.time).toLocaleString(); wrap.appendChild(time); return wrap; }
+    function escapeHtml(s){ if(!s) return ''; return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+    // Chat management
+    function newChat(){ if(meta.chats.length>=10){ alert('Máximo de 10 chats alcanzado.'); return; } const id=uid(); const ch={id,title:'Chat '+(meta.chats.length+1),messages:[{sender:'bot',text:'Hola — soy tu ChatBot local. Usa \"Enseñar\" para subir un JSON con respuestas.',time:Date.now()}], kbCount:0}; meta.chats.unshift(ch); saveMeta(meta); renderChats(); selectChat(id); }
+    function deleteChat(id){ meta.chats = meta.chats.filter(c=>c.id!==id); saveMeta(meta); idbDelete(id).catch(()=>{}); if(currentChatId===id) currentChatId=meta.chats[0]?.id ?? null; renderChats(); renderMessages(); }
+    function clearAll(){ if(confirm('Eliminar todos los chats y datos guardados?')){ meta={chats:[]}; saveMeta(meta); // clear idb
+      idbOpen().then(db=>{ const tx=db.transaction(IDB_STORE,'readwrite'); tx.objectStore(IDB_STORE).clear(); db.close(); }).catch(()=>{});
+      currentChatId=null; renderChats(); renderMessages(); $chatTitle.textContent='Sin chat seleccionado'; $chatSub.textContent='Selecciona o crea un chat para empezar.'; } }
+
+    // Teach / Import JSON: store heavy data in IndexedDB to allow big sizes (much larger que localStorage)
+    $teachBtn.onclick = ()=> $fileInput.click();
+    $fileInput.onchange = async (e)=>{
+      const f = e.target.files[0]; if(!f) return; try{
+        const txt = await f.text(); const parsed = JSON.parse(txt); const added = await importKnowledge(parsed);
+        alert('Importadas '+added+' entradas. (Guardadas en IndexedDB para persistencia)'); saveMeta(meta); renderChats(); if(currentChatId) selectChat(currentChatId);
+      }catch(err){ alert('Error al leer JSON: '+err.message); }
+      $fileInput.value='';
+    }
+
+    // importKnowledge: creates a normalized index (map) for fast matching, and stores the original parsed JSON in IndexedDB
+    async function importKnowledge(parsed){
+      const chatMeta = meta.chats.find(x=>x.id===currentChatId);
+      if(!chatMeta){ alert('Selecciona un chat antes de enseñar.'); return 0; }
+      // Build a normalized index: {normalizedKey: reply}
+      const index = {};
+      let added = 0;
+      if(Array.isArray(parsed)){
+        parsed.forEach(item=>{
+          if(Array.isArray(item) && item.length>=2){ const key=String(item[0]); const val=String(item[1]); index[normalizeText(key)] = val; added++; }
+          else if(item && typeof item==='object' && item.user && item.reply){ index[normalizeText(item.user)] = item.reply; added++; }
+        });
+      } else if(parsed && typeof parsed==='object'){
+        Object.entries(parsed).forEach(([k,v])=>{ index[normalizeText(k)] = String(v); added++; });
+      }
+      // Save index and raw parsed JSON in IndexedDB under chat.id
+      // Stored object shape: { index: {normKey:reply,...}, raw: parsed, meta:{originalSizeBytes:...}}
+      try{
+        const rawStr = JSON.stringify(parsed);
+        const toStore = {index, raw: parsed, meta:{sizeBytes: rawStr.length, storedAt: Date.now()}};
+        await idbPut(chatMeta.id, toStore);
+        // We keep minimal metadata in localStorage
+        chatMeta.kbCount = Object.keys(index).length;
+        saveMeta(meta);
+      } catch(err){
+        console.error('Error guardando en IndexedDB:', err);
+        alert('No se pudo guardar el archivo en IndexedDB. Posibles causas: límite de almacenamiento del navegador. Intenta guardar el JSON localmente o usar el File System API.');
+      }
+      return added;
+    }
+
+    // generate reply: loads index from IndexedDB if needed and does matching
+    async function generateReply(chatMeta, userTxt){
+      const norm = normalizeText(userTxt);
+      // try to get index from IndexedDB
+      try{
+        const stored = await idbGet(chatMeta.id);
+        if(stored && stored.index){
+          // exact
+          if(stored.index[norm]) return stored.index[norm];
+          // contains / partial
+          for(const k of Object.keys(stored.index)){
+            if(k === norm) return stored.index[k];
+          }
+          for(const [k,v] of Object.entries(stored.index)){
+            if(norm.includes(k) || k.includes(norm)) return v;
+          }
+        }
+      }catch(err){ console.error('Error leyendo IndexedDB:', err); }
+      return 'Lo siento — aún no estoy entrenado para responder eso. Usa \"Enseñar\" para añadir respuestas.';
+    }
+
+    // Send message flow (shows loading... then types reply char by char)
+    $sendBtn.onclick = sendMessage;
+    $input.addEventListener('keydown', (e)=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendMessage(); } });
+
+    function sendMessage(){ const txt = $input.value.trim(); if(!txt) return; if(!currentChatId){ alert('Selecciona o crea un chat primero.'); return; } const chatMeta = meta.chats.find(x=>x.id===currentChatId); const msg={sender:'user',text:txt,time:Date.now()}; chatMeta.messages = chatMeta.messages||[]; chatMeta.messages.push(msg); saveMeta(meta); renderMessages(); renderChats(); $input.value=''; showLoadingThenReply(chatMeta, txt); }
+
+    function showLoadingThenReply(chatMeta, userTxt){
+      const loadingWrap = document.createElement('div'); loadingWrap.style.alignSelf='flex-start'; loadingWrap.className='fade-in';
+      const loading = document.createElement('div'); loading.className='loading';
+      const label = document.createElement('div'); label.textContent='Cargando razonamiento'; label.style.fontSize='13px'; label.style.marginRight='8px'; label.style.color='var(--muted)';
+      const dots = document.createElement('div'); dots.className='dots'; for(let i=0;i<3;i++){const d=document.createElement('div'); d.className='dot'; dots.appendChild(d);} loading.appendChild(label); loading.appendChild(dots); loadingWrap.appendChild(loading); $messages.appendChild(loadingWrap); $messages.scrollTop=$messages.scrollHeight;
+
+      const thinkingMs = 900 + Math.min(1200, userTxt.length*25);
+      setTimeout(async ()=>{
+        loadingWrap.remove(); const replyText = await generateReply(chatMeta, userTxt); appendBotMessageWithTyping(chatMeta, replyText);
+      }, thinkingMs);
+    }
+
+    function appendBotMessageWithTyping(chatMeta, fullText){
+      const botMsg = {sender:'bot', text:'', time:Date.now(), html:''}; chatMeta.messages.push(botMsg); saveMeta(meta); renderMessages();
+      const wrap = document.createElement('div'); const bubble = document.createElement('div'); bubble.className='bubble bot fade-in'; const content = document.createElement('span'); bubble.appendChild(content); const cursor = document.createElement('span'); cursor.className='cursor'; bubble.appendChild(cursor); wrap.appendChild(bubble); const time = document.createElement('span'); time.className='time'; time.textContent = new Date(botMsg.time).toLocaleString(); wrap.appendChild(time); $messages.appendChild(wrap); $messages.scrollTop = $messages.scrollHeight;
+      let i=0; const speed=12; const jitter=6; function step(){ if(i<=fullText.length-1){ content.innerHTML += escapeHtml(fullText[i]); i++; $messages.scrollTop=$messages.scrollHeight; const next = speed + Math.floor(Math.random()*jitter); setTimeout(step, next); } else { cursor.remove(); chatMeta.messages[chatMeta.messages.length-1].text = fullText; chatMeta.messages[chatMeta.messages.length-1].html = escapeHtml(fullText); saveMeta(meta); } } setTimeout(step, 250);
+    }
+
+    // Export current chat (messages + knowledge raw if present)
+    $exportChat.onclick = async ()=>{
+      const chatMeta = meta.chats.find(x=>x.id===currentChatId); if(!chatMeta){ alert('Selecciona un chat para exportar.'); return; }
+      const stored = await idbGet(chatMeta.id).catch(()=>null);
+      const out = { meta: chatMeta, knowledge: stored ? stored.raw : null };
+      const dataStr = JSON.stringify(out, null, 2); const blob = new Blob([dataStr], {type:'application/json'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(chatMeta.title||'chat')+'.json'; a.click(); URL.revokeObjectURL(url);
+    }
+
+    $deleteChat.onclick = ()=>{ if(!currentChatId) return; if(confirm('¿Borrar el chat actual?')) deleteChat(currentChatId); }
+    $clearAll.onclick = clearAll;
+
+    // Init: ensure at least one chat; try to reuse metadata
+    async function init(){ meta.chats = meta.chats || []; if(meta.chats.length===0){ meta.chats.push({id:uid(), title:'Chat 1', messages:[{sender:'bot',text:'Hola — soy tu ChatBot local. Usa \"Enseñar\" para subir un JSON con respuestas.',time:Date.now()}], kbCount:0}); saveMeta(meta); }
+      currentChatId = meta.chats[0].id; // we don't eagerly load heavy knowledge — it's loaded on demand when importing/using
+      renderChats(); selectChat(currentChatId);
+    }
+
+    init();
+
+    // Before unload ensure meta saved
+    window.addEventListener('visibilitychange', ()=>{ if(document.hidden) saveMeta(meta); });
+  </script>
+</body>
+</html>
